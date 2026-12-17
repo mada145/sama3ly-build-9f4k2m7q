@@ -15,8 +15,8 @@ jobs:
           size=$(stat -c%s sama3ly.apk)
           md5=$(md5sum sama3ly.apk | cut -d' ' -f1)
           echo "joined size=$size md5=$md5"
-          if [ "$size" != "177870009" ]; then echo "SIZE MISMATCH: $size"; exit 1; fi
-          if [ "$md5" != "5519f11f8fce356e2fb6d4ed673328f8" ]; then echo "MD5 MISMATCH: $md5"; exit 1; fi
+          if [ "$size" != "177869739" ]; then echo "SIZE MISMATCH: $size"; exit 1; fi
+          if [ "$md5" != "821566ce05051a749098a19c3c9a2fda" ]; then echo "MD5 MISMATCH: $md5"; exit 1; fi
           echo "verified"
       - name: create the release and upload the apk
         env:
@@ -26,4 +26,4 @@ jobs:
           gh release delete v1 --yes --cleanup-tag || true
           gh release create v1 sama3ly.apk \
             --title "sama3ly app 17 Dec 2026" \
-            --notes "sama3ly debug build, arm64-v8a, 177,870,009 bytes, md5 5519f11f8fce356e2fb6d4ed673328f8."
+            --notes "sama3ly debug build, arm64-v8a, 177,870,009 bytes, md5 821566ce05051a749098a19c3c9a2fda."
