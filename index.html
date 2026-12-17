@@ -6,21 +6,22 @@
 <title>sama3ly — تحميل التطبيق</title>
 <style>
   :root { color-scheme: light; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
-         background:#f3efe4; color:#22301f; }
-  main { max-width: 640px; margin: 0 auto; padding: 28px 20px 60px; }
-  h1 { font-size: 22px; margin: 0 0 6px; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; background:#f3efe4; color:#22301f; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 21px; margin: 0 0 6px; }
   p { line-height: 1.6; margin: 10px 0; }
-  .card { background:#fff; border:1px solid #dcd4c0; border-radius:14px; padding:18px; margin-top:18px; }
-  button { font: inherit; font-size:18px; width:100%; padding:16px; border-radius:12px; border:0;
-           background:#4b5d3f; color:#fff; font-weight:600; }
+  .card { background:#fff; border:1px solid #dcd4c0; border-radius:14px; padding:16px; margin-top:16px; }
+  button { font: inherit; font-size:18px; width:100%; padding:16px; border-radius:12px; border:0; background:#4b5d3f; color:#fff; font-weight:600; }
   button:disabled { background:#9aa596; }
-  #bar { height:10px; background:#e4ddca; border-radius:6px; overflow:hidden; margin-top:14px; }
-  #fill { height:100%; width:0%; background:#7d9160; transition:width .15s linear; }
-  #status { margin-top:10px; font-size:15px; min-height:24px; }
-  code { font-size:13px; word-break:break-all; direction:ltr; display:block; }
+  #bar { height:12px; background:#e4ddca; border-radius:6px; overflow:hidden; margin-top:14px; }
+  #fill { height:100%; width:0%; background:#7d9160; transition:width .2s linear; }
+  #status { margin-top:10px; font-size:15px; min-height:44px; }
+  #sub { font-size:13px; color:#5f6b58; margin-top:4px; }
+  code { font-size:12px; word-break:break-all; direction:ltr; display:block; }
   .muted { color:#5f6b58; font-size:14px; }
-  ol { line-height:1.8; padding-inline-start:20px; }
+  ol { line-height:1.9; padding-inline-start:22px; margin: 8px 0 0; }
+  a.part { color:#3d5233; }
+  details { margin-top:14px; }
 </style>
 </head>
 <body>
@@ -32,70 +33,129 @@
     <button id="go">تحميل التطبيق</button>
     <div id="bar"><div id="fill"></div></div>
     <div id="status">لم يبدأ التحميل بعد.</div>
+    <div id="sub"></div>
   </div>
 
   <div class="card">
     <p class="muted">بعد التحميل، افتح الملف من إشعار التنزيلات أو من مجلد Downloads، ووافق على التثبيت من مصدر غير معروف إذا سأل أندرويد.</p>
-    <p class="muted">للتحقق من سلامة الملف: الحجم بايت، والبصمة SHA-256.</p>
     <div id="verify" class="muted">—</div>
+    <details>
+      <summary class="muted">لو لم يعمل الزر: الأجزاء واحدًا واحدًا</summary>
+      <p class="muted">نزّل الأجزاء التسعة بالترتيب. إن نزل الملف باسم آخر بعد الجزء الأخير فأعد تسميته إلى sama3ly-debug.apk.</p>
+      <ol id="links"></ol>
+    </details>
   </div>
 </main>
 <script>
 const PARTS = ["part0.bin","part1.bin","part2.bin","part3.bin","part4.bin","part5.bin","part6.bin","part7.bin","part8.bin"];
 const EXPECTED_BYTES = 177870009;
-const EXPECTED_SHA256 = "36f824d8d076189313b2138250b52da8fbad69407d42acd5c8aa3b3662153330";
-const go = document.getElementById("go"), fill = document.getElementById("fill"),
-      status = document.getElementById("status"), verify = document.getElementById("verify");
-let blobUrl = null;
+const EXPECTED_MD5 = "5519f11f8fce356e2fb6d4ed673328f8";
+const AR = "٠١٢٣٤٥٦٧٨٩";
+const ar = n => String(n).replace(/[0-9]/g, d => AR[+d]);
 
-async function sha256Hex(buf) {
-  const d = await crypto.subtle.digest("SHA-256", buf);
-  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+// incremental MD5: hashes the finished Blob in slices, so nothing large is ever held in one array
+function MD5(){this.h=[1732584193,-271733879,-1732584194,271733878];this.buf=new Uint8Array(64);this.bufLen=0;this.len=0;}
+(function(){
+  const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const K=new Int32Array(64);for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296)|0;
+  const add=(a,b)=>(a+b)|0, rl=(x,c)=>(x<<c)|(x>>>(32-c));
+  function block(md,p){
+    let a=md.h[0],b=md.h[1],c=md.h[2],d=md.h[3];const M=new Int32Array(16);
+    for(let i=0;i<16;i++)M[i]=p[i*4]|(p[i*4+1]<<8)|(p[i*4+2]<<16)|(p[i*4+3]<<24);
+    for(let i=0;i<64;i++){
+      let f,g;
+      if(i<16){f=(b&c)|(~b&d);g=i}
+      else if(i<32){f=(d&b)|(~d&c);g=(5*i+1)%16}
+      else if(i<48){f=b^c^d;g=(3*i+5)%16}
+      else {f=c^(b|~d);g=(7*i)%16}
+      const tmp=d;d=c;c=b;
+      b=add(b,rl(add(add(a,f),add(K[i],M[g])),S[i]));
+      a=tmp;
+    }
+    md.h[0]=add(md.h[0],a);md.h[1]=add(md.h[1],b);md.h[2]=add(md.h[2],c);md.h[3]=add(md.h[3],d);
+  }
+  MD5.prototype.update=function(bytes){
+    let off=0;this.len+=bytes.length;
+    if(this.bufLen){
+      const need=64-this.bufLen,take=Math.min(need,bytes.length);
+      this.buf.set(bytes.subarray(0,take),this.bufLen);this.bufLen+=take;off=take;
+      if(this.bufLen===64){block(this,this.buf);this.bufLen=0}
+    }
+    while(off+64<=bytes.length){block(this,bytes.subarray(off,off+64));off+=64}
+    if(off<bytes.length){this.buf.set(bytes.subarray(off),0);this.bufLen=bytes.length-off}
+  };
+  MD5.prototype.hex=function(){
+    const bits=this.len*8;
+    const pad=new Uint8Array((this.bufLen<56?56-this.bufLen:120-this.bufLen)+8);
+    pad[0]=0x80;const dv=new DataView(pad.buffer);
+    dv.setUint32(pad.length-8,bits>>>0,true);
+    dv.setUint32(pad.length-4,Math.floor(bits/4294967296)>>>0,true);
+    const saved=this.len;this.update(pad);this.len=saved;
+    return this.h.map(x=>{let s="";for(let i=0;i<4;i++){s+=((x>>>(i*8))&255).toString(16).padStart(2,"0")}return s}).join("");
+  };
+})();
+
+const go = document.getElementById("go"), fill = document.getElementById("fill"),
+      status = document.getElementById("status"), sub = document.getElementById("sub"),
+      verify = document.getElementById("verify"), links = document.getElementById("links");
+
+links.innerHTML = PARTS.map((p,i)=>`<li><a class="part" href="${p}" download>الجزء ${ar(i+1)} — ${p}</a></li>`).join("");
+
+async function md5OfBlob(blob, onProgress) {
+  const m = new MD5();
+  const CHUNK = 4 * 1024 * 1024;
+  for (let at = 0; at < blob.size; at += CHUNK) {
+    const slice = blob.slice(at, Math.min(at + CHUNK, blob.size));
+    m.update(new Uint8Array(await slice.arrayBuffer()));
+    onProgress(Math.min(at + CHUNK, blob.size) / blob.size);
+  }
+  return m.hex();
 }
 
 go.addEventListener("click", async () => {
   go.disabled = true;
-  status.textContent = "جاري تنزيل الأجزاء ودمجها…";
+  verify.textContent = "—";
+  fill.style.width = "0%";
+  sub.textContent = "";
   try {
-    const buffers = [];
+    // each part is kept as a Blob, which the browser can back with disk; no big array is built
+    const blobs = [];
     let done = 0;
-    for (const name of PARTS) {
-      const r = await fetch(name + "?v=1", { cache: "no-store" });
-      if (!r.ok) throw new Error("فشل تنزيل " + name + " (" + r.status + ")");
-      const b = await r.arrayBuffer();
-      buffers.push(new Uint8Array(b));
-      done += b.byteLength;
-      fill.style.width = Math.round((done / EXPECTED_BYTES) * 100) + "%";
-      status.textContent = "تم تنزيل " + (done / 1048576).toFixed(1) + " من 169.6 ميجابايت";
+    for (let i = 0; i < PARTS.length; i++) {
+      status.textContent = `نزّل الجزء ${ar(i+1)} من ${ar(PARTS.length)}…`;
+      const r = await fetch(PARTS[i], { cache: "no-store" });
+      if (!r.ok) throw new Error("الجزء " + PARTS[i] + " رجع " + r.status);
+      const b = await r.blob();
+      if (b.size === 0) throw new Error("الجزء " + PARTS[i] + " وصل فارغًا");
+      blobs.push(b);
+      done += b.size;
+      const pct = Math.round((done / EXPECTED_BYTES) * 100);
+      fill.style.width = pct + "%";
+      sub.textContent = `${ar(i+1)} / ${ar(PARTS.length)} · ${pct}% · ${(done / 1048576).toFixed(1)} ميجابايت`;
     }
-    const total = buffers.reduce((n, b) => n + b.byteLength, 0);
-    const all = new Uint8Array(total);
-    let at = 0;
-    for (const b of buffers) { all.set(b, at); at += b.byteLength; }
-
-    const hash = await sha256Hex(all);
-    const ok = total === EXPECTED_BYTES && hash === EXPECTED_SHA256;
-    verify.innerHTML = "الحجم: <code>" + total + "</code>SHA-256: <code>" + hash + "</code>" +
-      (ok ? "<b>مطابق</b>" : "<b>غير مطابق — لا تثبّت هذا الملف</b>");
-
-    if (!ok) {
+    const file = new Blob(blobs, { type: "application/vnd.android.package-archive" });
+    if (file.size !== EXPECTED_BYTES) {
+      status.textContent = `الحجم غير مطابق: ${file.size} بدل ${EXPECTED_BYTES}. لم يُعطَ لك ملف.`;
+      go.disabled = false; return;
+    }
+    status.textContent = "تم تنزيل الأجزاء. جاري التحقق من الملف…";
+    const hash = await md5OfBlob(file, f => { sub.textContent = "التحقق " + Math.round(f * 100) + "%"; });
+    verify.innerHTML = `الحجم: <code>${file.size}</code>MD5: <code>${hash}</code>` +
+      (hash === EXPECTED_MD5 ? "<b>مطابق</b>" : "<b>غير مطابق — لا تثبّت هذا الملف</b>");
+    if (hash !== EXPECTED_MD5) {
       status.textContent = "الملف المدمج لا يطابق النسخة المعروفة. لم يُعطَ لك ملف للتثبيت.";
-      go.disabled = false;
-      return;
+      go.disabled = false; return;
     }
-
-    const blob = new Blob([all], { type: "application/vnd.android.package-archive" });
-    blobUrl = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(file);
     const a = document.createElement("a");
-    a.href = blobUrl;
-    a.download = "sama3ly-debug.apk";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    a.href = url; a.download = "sama3ly-debug.apk";
+    document.body.appendChild(a); a.click(); a.remove();
     fill.style.width = "100%";
     status.textContent = "تم. الملف نزل باسم sama3ly-debug.apk — افتحه لتثبيت التطبيق.";
+    sub.textContent = "";
   } catch (e) {
-    status.textContent = "تعذّر إكمال التحميل: " + e.message + " — أعد المحاولة على شبكة ثابتة.";
+    status.textContent = "تعذّر إكمال التحميل: " + (e && e.message ? e.message : e);
+    sub.textContent = "أعد المحاولة، أو استخدم الأجزاء واحدًا واحدًا من الأسفل.";
     go.disabled = false;
   }
 });
