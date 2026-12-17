@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sama3ly — تحميل التطبيق</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+         background:#f3efe4; color:#22301f; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { line-height: 1.6; margin: 10px 0; }
+  .card { background:#fff; border:1px solid #dcd4c0; border-radius:14px; padding:18px; margin-top:18px; }
+  button { font: inherit; font-size:18px; width:100%; padding:16px; border-radius:12px; border:0;
+           background:#4b5d3f; color:#fff; font-weight:600; }
+  button:disabled { background:#9aa596; }
+  #bar { height:10px; background:#e4ddca; border-radius:6px; overflow:hidden; margin-top:14px; }
+  #fill { height:100%; width:0%; background:#7d9160; transition:width .15s linear; }
+  #status { margin-top:10px; font-size:15px; min-height:24px; }
+  code { font-size:13px; word-break:break-all; direction:ltr; display:block; }
+  .muted { color:#5f6b58; font-size:14px; }
+  ol { line-height:1.8; padding-inline-start:20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>sama3ly — تحميل التطبيق</h1>
+  <p class="muted">نسخة تجريبية للتثبيت على أندرويد. الملف ١٠٥ ميجابايت تقريبًا، فالأفضل على شبكة واي فاي.</p>
+
+  <div class="card">
+    <button id="go">تحميل التطبيق</button>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="status">لم يبدأ التحميل بعد.</div>
+  </div>
+
+  <div class="card">
+    <p class="muted">بعد التحميل، افتح الملف من إشعار التنزيلات أو من مجلد Downloads، ووافق على التثبيت من مصدر غير معروف إذا سأل أندرويد.</p>
+    <p class="muted">للتحقق من سلامة الملف: الحجم بايت، والبصمة SHA-256.</p>
+    <div id="verify" class="muted">—</div>
+  </div>
+</main>
+<script>
+const PARTS = ["part0.bin","part1.bin","part2.bin","part3.bin","part4.bin","part5.bin","part6.bin","part7.bin","part8.bin"];
+const EXPECTED_BYTES = 177870009;
+const EXPECTED_SHA256 = "36f824d8d076189313b2138250b52da8fbad69407d42acd5c8aa3b3662153330";
+const go = document.getElementById("go"), fill = document.getElementById("fill"),
+      status = document.getElementById("status"), verify = document.getElementById("verify");
+let blobUrl = null;
+
+async function sha256Hex(buf) {
+  const d = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+go.addEventListener("click", async () => {
+  go.disabled = true;
+  status.textContent = "جاري تنزيل الأجزاء ودمجها…";
+  try {
+    const buffers = [];
+    let done = 0;
+    for (const name of PARTS) {
+      const r = await fetch(name + "?v=1", { cache: "no-store" });
+      if (!r.ok) throw new Error("فشل تنزيل " + name + " (" + r.status + ")");
+      const b = await r.arrayBuffer();
+      buffers.push(new Uint8Array(b));
+      done += b.byteLength;
+      fill.style.width = Math.round((done / EXPECTED_BYTES) * 100) + "%";
+      status.textContent = "تم تنزيل " + (done / 1048576).toFixed(1) + " من 169.6 ميجابايت";
+    }
+    const total = buffers.reduce((n, b) => n + b.byteLength, 0);
+    const all = new Uint8Array(total);
+    let at = 0;
+    for (const b of buffers) { all.set(b, at); at += b.byteLength; }
+
+    const hash = await sha256Hex(all);
+    const ok = total === EXPECTED_BYTES && hash === EXPECTED_SHA256;
+    verify.innerHTML = "الحجم: <code>" + total + "</code>SHA-256: <code>" + hash + "</code>" +
+      (ok ? "<b>مطابق</b>" : "<b>غير مطابق — لا تثبّت هذا الملف</b>");
+
+    if (!ok) {
+      status.textContent = "الملف المدمج لا يطابق النسخة المعروفة. لم يُعطَ لك ملف للتثبيت.";
+      go.disabled = false;
+      return;
+    }
+
+    const blob = new Blob([all], { type: "application/vnd.android.package-archive" });
+    blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = "sama3ly-debug.apk";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    fill.style.width = "100%";
+    status.textContent = "تم. الملف نزل باسم sama3ly-debug.apk — افتحه لتثبيت التطبيق.";
+  } catch (e) {
+    status.textContent = "تعذّر إكمال التحميل: " + e.message + " — أعد المحاولة على شبكة ثابتة.";
+    go.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
